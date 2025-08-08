@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Intense Gram Partagé</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 0; padding: 10px; background: #fafafa; }
+    input, button, textarea { width: 100%; padding: 10px; margin: 5px 0; box-sizing: border-box; }
+    button { background: #3897f0; color: white; border: none; border-radius: 5px; font-size: 1rem; }
+    .hidden { display: none; }
+    .post, .message { background: white; padding: 10px; margin: 10px 0; border: 1px solid #ccc; border-radius: 5px; }
+    img { max-width: 100%; border-radius: 5px; }
+  </style>
+</head>
+<body>
+
+<div id="loginDiv">
+  <h2>Connexion / Inscription</h2>
+  <input id="emailInput" type="email" placeholder="Email" />
+  <input id="passwordInput" type="password" placeholder="Mot de passe" />
+  <button onclick="login()">OK</button>
+</div>
+
+<div id="appDiv" class="hidden">
+  <button onclick="logout()">Déconnexion</button>
+  <h2>Bienvenue, <span id="userEmail"></span></h2>
+  
+  <h3>Poster</h3>
+  <input id="postTitle" placeholder="Titre du post" />
+  <input id="postImage" type="file" accept="image/*" />
+  <button onclick="createPost()">Poster</button>
+  <div id="postsContainer"></div>
+  
+  <h3>Messages</h3>
+  <input id="chatInput" placeholder="Écris un message..." />
+  <button onclick="sendMessage()">Envoyer</button>
+  <div id="messagesContainer"></div>
+</div>
+
+<!-- Firebase SDKs -->
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-storage-compat.js"></script>
+
+<script>
+  // === CONFIG FIREBASE INTENSE GRAM V4 ===
+  const firebaseConfig = {
+    apiKey: "AIzaSyB2hCizO6LBzQLfrmfe83LD1U32k7gLRHI",
+    authDomain: "intensegramv4.firebaseapp.com",
+    projectId: "intensegramv4",
+    storageBucket: "intensegramv4.appspot.com",
+    messagingSenderId: "1014447108220",
+    appId: "1:1014447108220:web:6575d165dcb497249619f9",
+    measurementId: "G-XC5SQSH87Q"
+  };
+
+  firebase.initializeApp(firebaseConfig);
+  const auth = firebase.auth();
+  const db = firebase.firestore();
+  const storage = firebase.storage();
+
+  const loginDiv = document.getElementById('loginDiv');
+  const appDiv = document.getElementById('appDiv');
+  const userEmail = document.getElementById('userEmail');
+  const postsContainer = document.getElementById('postsContainer');
+  const messagesContainer = document.getElementById('messagesContainer');
+
+  auth.onAuthStateChanged(user => {
+    if (user) {
+      loginDiv.classList.add('hidden');
+      appDiv.classList.remove('hidden');
+      userEmail.textContent = user.email;
+      loadPosts();
+      loadMessages();
+    } else {
+      loginDiv.classList.remove('hidden');
+      appDiv.classList.add('hidden');
+    }
+  });
+
+  function login() {
+    const email = document.getElementById('emailInput').value.trim();
+    const password = document.getElementById('passwordInput').value;
+    if (!email || !password) return alert('Remplis les champs');
+    auth.signInWithEmailAndPassword(email, password)
+      .catch(() => auth.createUserWithEmailAndPassword(email, password).catch(err => alert(err.message)));
+  }
+
+  function logout() {
+    auth.signOut();
+  }
+
+  async function createPost() {
+    const title = document.getElementById('postTitle').value.trim();
+    const file = document.getElementById('postImage').files[0];
+    if (!title || !file) return alert('Titre et image obligatoires');
+    const ref = storage.ref('posts/' + Date.now() + '_' + file.name);
+    await ref.put(file);
+    const url = await ref.getDownloadURL();
+    await db.collection('posts').add({
+      email: auth.currentUser.email,
+      title,
+      imageUrl: url,
+      createdAt: firebase.firestore.FieldValue.serverTimestamp()
+    });
+    document.getElementById('postTitle').value = '';
+    document.getElementById('postImage').value = '';
+  }
+
+  function loadPosts() {
+    db.collection('posts').orderBy('createdAt', 'desc')
+      .onSnapshot(snapshot => {
+        postsContainer.innerHTML = '';
+        snapshot.forEach(doc => {
+          const {email, title, imageUrl, createdAt} = doc.data();
+          const div = document.createElement('div');
+          div.className = 'post';
+          div.innerHTML = `<strong>${email}</strong><br/><strong>${title}</strong><br/>
+            <img src="${imageUrl}" /><br/>
+            <small>${createdAt?.toDate().toLocaleString() || ''}</small>`;
+          postsContainer.appendChild(div);
+        });
+      });
+  }
+
+  function sendMessage() {
+    const text = document.getElementById('chatInput').value.trim();
+    if (!text) return alert('Écris un message');
+    db.collection('messages').add({
+      email: auth.currentUser.email,
+      text,
+      createdAt: firebase.firestore.FieldValue.serverTimestamp()
+    });
+    document.getElementById('chatInput').value = '';
+  }
+
+  function loadMessages() {
+    db.collection('messages').orderBy('createdAt', 'asc')
+      .onSnapshot(sn => {
+        messagesContainer.innerHTML = '';
+        sn.forEach(doc => {
+          const {email, text} = doc.data();
+          const div = document.createElement('div');
+          div.className = 'message';
+          div.textContent = `${email} : ${text}`;
+          messagesContainer.appendChild(div);
+        });
+      });
+  }
+</script>
+
+</body>
+</html>
